@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>لوحة تحكم الكافيه - Loyalty Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
     body { font-family: 'Cairo', sans-serif; background-color: #090D16; color: #F8FAFC; }
@@ -32,21 +32,30 @@
       يرجى التواصل مع الـ <strong>Admin</strong> لتجديد الاشتراك وإعادة تفعيل الـ Dashboard.
     </div>
 
-    <div class="space-y-3">
+    <!-- رسالة خطأ عامة -->
+    <div id="error-alert" class="hidden bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-2xl p-3 text-xs text-center"></div>
+
+    <form id="login-form" onsubmit="event.preventDefault(); loginOwner();" class="space-y-3">
       <div>
         <label class="text-xs text-slate-400 block mb-1">معرّف الكافيه (Slug)</label>
-        <input type="text" id="login-slug" placeholder="أدخل معرّف الكافيه الخاص بك"
+        <input type="text" id="login-slug" placeholder="أدخل معرّف الكافيه الخاص بك" required
                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-amber-400" dir="ltr">
       </div>
       <div>
         <label class="text-xs text-slate-400 block mb-1">الكود السري (PIN)</label>
-        <input type="password" id="login-pin" placeholder="••••"
-               class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-center text-lg tracking-widest focus:outline-none focus:border-amber-400">
+        <div class="relative">
+          <input type="password" id="login-pin" placeholder="••••" required
+                 class="w-full bg-slate-900 border border-slate-700 rounded-xl px-11 py-3 text-center text-lg tracking-widest focus:outline-none focus:border-amber-400">
+          <button type="button" onclick="togglePasswordVisibility('login-pin', 'eye-login')" 
+                  class="absolute inset-y-0 left-3 flex items-center text-slate-400 hover:text-amber-400 transition" title="إظهار / إخفاء الكود">
+            <span id="eye-login">👁️</span>
+          </button>
+        </div>
       </div>
-      <button onclick="loginOwner()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
+      <button type="submit" id="login-btn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
         دخول للوحة التحكم
       </button>
-    </div>
+    </form>
   </div>
 
   <!-- محتوى الداشبورد الرئيسي -->
@@ -100,7 +109,13 @@
           </div>
           <div>
             <label class="text-xs text-slate-400 block mb-1">الكود السري للكاشير (4 أرقام)</label>
-            <input type="text" id="edit-pin" maxlength="4" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+            <div class="relative">
+              <input type="password" id="edit-pin" maxlength="4" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 pl-10 py-2.5 text-sm tracking-widest">
+              <button type="button" onclick="togglePasswordVisibility('edit-pin', 'eye-edit')" 
+                      class="absolute inset-y-0 left-3 flex items-center text-slate-400 hover:text-amber-400 transition" title="إظهار / إخفاء الكود">
+                <span id="eye-edit">👁️</span>
+              </button>
+            </div>
           </div>
           <div>
             <label class="text-xs text-slate-400 block mb-1">عدد النقط المطلوبة للهدية</label>
@@ -161,167 +176,22 @@
   <script>
     const SUPABASE_URL = 'https://juapcxnidcjuzfckwoia.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_3Qy074zyoUtgELxoA6qVNw_ssZGXJrf';
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    
+    let db = null;
+    if (window.supabase && window.supabase.createClient) {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
 
     let shopData = null;
 
-    async function loginOwner() {
-      const slug = document.getElementById('login-slug').value.trim().toLowerCase();
-      const pin = document.getElementById('login-pin').value.trim();
-      const alertBox = document.getElementById('expired-alert');
-      alertBox.classList.add('hidden');
-
-      if (!slug || !pin) return alert('من فضلك أدخل معرّف الكافيه والكود السري');
-
-      const { data, error } = await db.from('shops').select('*').eq('slug', slug).single();
-      if (error || !data) return alert('معرّف الكافيه غير موجود!');
-      if (data.cashier_pin !== pin) return alert('الكود السري غير صحيح!');
-
-      if (data.is_active === false) {
-        alertBox.classList.remove('hidden');
-        return;
-      }
-
-      shopData = data;
-      sessionStorage.setItem('owner_shop_slug', slug);
-      initDashboard();
-    }
-
-    function initDashboard() {
-      document.getElementById('auth-screen').classList.add('hidden');
-      document.getElementById('dashboard-screen').classList.remove('hidden');
-
-      document.getElementById('dash-shop-name').innerText = shopData.name;
-      document.getElementById('edit-name').value = shopData.name;
-      document.getElementById('edit-pin').value = shopData.cashier_pin;
-      document.getElementById('edit-stamps').value = shopData.stamps_required;
-      document.getElementById('edit-reward').value = shopData.reward_title;
-
-      const baseUrl = window.location.origin;
-      const customerUrl = `${baseUrl}/?shop=${shopData.slug}`;
-      document.getElementById('preview-link').href = customerUrl;
-
-      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(customerUrl)}`;
-      document.getElementById('qr-image').src = qrApiUrl;
-      document.getElementById('download-qr').href = qrApiUrl;
-
-      loadCustomers();
-    }
-
-    function formatLastVisit(dateString) {
-      if (!dateString) return '-';
-      const visitDate = new Date(dateString);
-      const now = new Date();
-      
-      const formattedDate = visitDate.toLocaleDateString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      });
-
-      const diffTime = Math.abs(now - visitDate);
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      
-      let daysText = '';
-      if (diffDays === 0) daysText = 'النهاردة';
-      else if (diffDays === 1) daysText = 'من يوم';
-      else if (diffDays === 2) daysText = 'من يومين';
-      else if (diffDays <= 10) daysText = `من ${diffDays} أيام`;
-      else daysText = `من ${diffDays} يوم`;
-
-      return `${formattedDate} <span class="text-slate-400 text-[11px]">(${daysText})</span>`;
-    }
-
-    async function loadCustomers() {
-      const { data: memberships, error } = await db
-        .from('memberships')
-        .select('*, customers(phone)')
-        .eq('shop_id', shopData.id)
-        .order('last_visit_at', { ascending: false });
-
-      if (error) return console.error(error);
-
-      let totalVisits = 0;
-      let totalRewards = 0;
-      const tbody = document.getElementById('customers-table');
-      tbody.innerHTML = '';
-
-      memberships.forEach(m => {
-        totalVisits += m.total_visits;
-        totalRewards += m.rewards_redeemed;
-
-        const phone = m.customers?.phone || '-';
-        const name = m.customer_name || 'عميل مميز';
-        const lastVisitHtml = formatLastVisit(m.last_visit_at);
-        const waPhone = phone.startsWith('0') ? `2${phone}` : phone;
-        const waMsg = encodeURIComponent(`أهلاً بيك يا ${name} في ${shopData.name}! ☕ معاك حالياً ${m.current_stamps} نقط من أصل ${shopData.stamps_required}. مستنينك قريب!`);
-
-        tbody.innerHTML += `
-          <tr class="hover:bg-slate-800/30">
-            <td class="py-3.5 font-semibold">${name}</td>
-            <td class="py-3.5 text-slate-300" dir="ltr">${phone}</td>
-            <td class="py-3.5"><span class="bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-lg text-xs font-bold">${m.current_stamps} / ${shopData.stamps_required}</span></td>
-            <td class="py-3.5 text-slate-300">${m.total_visits}</td>
-            <td class="py-3.5 text-emerald-400 font-bold">${m.rewards_redeemed}</td>
-            <td class="py-3.5 text-slate-200 text-xs">${lastVisitHtml}</td>
-            <td class="py-3.5">
-              <a href="https://wa.me/${waPhone}?text=${waMsg}" target="_blank" class="bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 px-3 py-1.5 rounded-lg text-xs inline-block transition">
-                واتساب 💬
-              </a>
-            </td>
-            <td class="py-3.5">
-              <button onclick="deleteCustomer('${m.id}', '${name}')" class="bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 px-2.5 py-1.5 rounded-lg text-xs transition" title="حذف العميل">
-                🗑️
-              </button>
-            </td>
-          </tr>
-        `;
-      });
-
-      document.getElementById('stat-customers').innerText = memberships.length;
-      document.getElementById('stat-visits').innerText = totalVisits;
-      document.getElementById('stat-rewards').innerText = totalRewards;
-    }
-
-    async function deleteCustomer(membershipId, customerName) {
-      const confirmed = confirm(`هل أنت متأكد من حذف العميل "${customerName}" وجميع نقطه من هذا الكافيه؟`);
-      if (!confirmed) return;
-
-      const { error } = await db.from('memberships').delete().eq('id', membershipId);
-      if (error) {
-        alert('حدث خطأ أثناء حذف العميل');
-        console.error(error);
+    // دالة إظهار وإخفاء الباسورد للخصوصية
+    function togglePasswordVisibility(inputId, iconId) {
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.innerText = '🙈';
       } else {
-        loadCustomers();
+        input.type = 'password';
+        icon.innerText = '👁️';
       }
-    }
-
-    async function saveSettings() {
-      const btn = document.getElementById('save-btn');
-      btn.innerText = 'جاري الحفظ...';
-
-      const updates = {
-        name: document.getElementById('edit-name').value.trim(),
-        cashier_pin: document.getElementById('edit-pin').value.trim(),
-        stamps_required: parseInt(document.getElementById('edit-stamps').value),
-        reward_title: document.getElementById('edit-reward').value.trim()
-      };
-
-      const { data, error } = await db.from('shops').update(updates).eq('id', shopData.id).select().single();
-      if (!error && data) {
-        shopData = data;
-        document.getElementById('dash-shop-name').innerText = shopData.name;
-        alert('تم حفظ إعدادات الكافيه بنجاح!');
-      } else {
-        alert('حدث خطأ أثناء الحفظ');
-      }
-      btn.innerText = 'حفظ التعديلات';
-    }
-
-    function logoutOwner() {
-      sessionStorage.removeItem('owner_shop_slug');
-      location.reload();
-    }
-  </script>
-</body>
-</html>
