@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Super Admin - إدارة المنصة</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    body { font-family: 'Cairo', sans-serif; background-color: #060911; color: #F8FAFC; }
+    .card {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+  <!-- شاشة قفل الـ Super Admin -->
+  <div id="lock-screen" class="max-w-sm mx-auto mt-20 card rounded-3xl p-8 space-y-5 text-center shadow-2xl">
+    <div class="w-14 h-14 bg-indigo-500/20 border border-indigo-400/30 rounded-2xl flex items-center justify-center text-2xl mx-auto">🛡️</div>
+    <div>
+      <h1 class="text-xl font-bold">Super Admin Panel</h1>
+      <p class="text-xs text-slate-400 mt-1">لوحة إدارة المنصة والاشتراكات</p>
+    </div>
+    <input type="password" id="master-pass-input" placeholder="كلمة المرور الرئيسية" 
+           class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-center focus:outline-none focus:border-indigo-400">
+    <button onclick="unlockAdmin()" class="w-full bg-indigo-500 hover:bg-indigo-400 text-white font-bold py-3 rounded-xl transition">
+      دخول
+    </button>
+  </div>
+
+  <!-- لوحة التحكم الرئيسية -->
+  <div id="admin-panel" class="hidden max-w-6xl mx-auto space-y-6">
+    
+    <!-- الهيدر -->
+    <div class="card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-2xl">🚀</div>
+        <div>
+          <h1 class="font-bold text-lg">إدارة منصة الولاء (Super Admin)</h1>
+          <p class="text-xs text-slate-400">إضافة الكافيهات ومتابعة الاشتراكات</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-xs bg-indigo-500/20 text-indigo-300 px-3.5 py-1.5 rounded-full font-bold">
+          إجمالي الكافيهات: <span id="total-shops">0</span>
+        </span>
+        <button onclick="logoutAdmin()" class="bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 text-xs px-4 py-2 rounded-xl">خروج</button>
+      </div>
+    </div>
+
+    <!-- فورم إضافة كافيه جديد -->
+    <div class="card rounded-3xl p-6 space-y-4">
+      <h2 class="font-bold text-base border-b border-slate-800 pb-3">➕ إضافة كافيه / مطعم جديد</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">اسم المكان (عربي أو إنجليزي)</label>
+          <input type="text" id="new-name" placeholder="مثال: Brew Lab Coffee" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">معرّف الرابط (Slug - إنجليزي بدون مسافات)</label>
+          <input type="text" id="new-slug" placeholder="مثال: brew-lab" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm" dir="ltr">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">الكود السري للكاشير (4 أرقام)</label>
+          <input type="text" id="new-pin" maxlength="4" placeholder="مثال: 5599" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">عدد النقط المطلوبة للهدية</label>
+          <input type="number" id="new-stamps" value="5" min="2" max="15" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">وصف الهدية</label>
+          <input type="text" id="new-reward" value="مشروب مجاني من اختيارك" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">رابط اللوجو (اختياري)</label>
+          <input type="url" id="new-logo" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm" dir="ltr">
+        </div>
+      </div>
+      <button onclick="createShop()" id="create-btn" class="bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-sm px-6 py-3 rounded-xl transition shadow-lg shadow-indigo-500/20">
+        إنشاء الكافيه وتوليد الروابط
+      </button>
+    </div>
+
+    <!-- قائمة الكافيهات المشتركة -->
+    <div class="card rounded-3xl p-6 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h2 class="font-bold text-base">🏪 الكافيهات المسجلة وحالة الاشتراكات</h2>
+        <button onclick="loadAllShops()" class="text-xs text-indigo-400 hover:underline">🔄 تحديث</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <thead>
+            <tr class="text-slate-400 text-xs border-b border-slate-800">
+              <th class="pb-3">الكافيه</th>
+              <th class="pb-3">الـ Slug</th>
+              <th class="pb-3">PIN الكاشير</th>
+              <th class="pb-3">حالة الاشتراك</th>
+              <th class="pb-3">روابط سريعة</th>
+              <th class="pb-3">تحكم</th>
+            </tr>
+          </thead>
+          <tbody id="shops-table" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://juapcxnidcjuzfckwoia.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_3Qy074zyoUtgELxoA6qVNw_ssZGXJrf';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // كلمة المرور الخاصة بيك كصاحب المنصة (غيرها براحتك)
+    const MASTER_PASS = 'ahmed2026';
+
+    window.onload = () => {
+      if (sessionStorage.getItem('is_super_admin') === 'true') {
+        showAdminPanel();
+      }
+    };
+
+    function unlockAdmin() {
+      const pass = document.getElementById('master-pass-input').value;
+      if (pass === MASTER_PASS) {
+        sessionStorage.setItem('is_super_admin', 'true');
+        showAdminPanel();
+      } else {
+        alert('كلمة المرور غير صحيحة!');
+      }
+    }
+
+    function showAdminPanel() {
+      document.getElementById('lock-screen').classList.add('hidden');
+      document.getElementById('admin-panel').classList.remove('hidden');
+      loadAllShops();
+    }
+
+    async function createShop() {
+      const name = document.getElementById('new-name').value.trim();
+      const slug = document.getElementById('new-slug').value.trim().toLowerCase().replace(/\s+/g, '-');
+      const pin = document.getElementById('new-pin').value.trim();
+      const stamps = parseInt(document.getElementById('new-stamps').value);
+      const reward = document.getElementById('new-reward').value.trim();
+      const logo = document.getElementById('new-logo').value.trim() || null;
+
+      if (!name || !slug || pin.length < 4) {
+        return alert('من فضلك املأ اسم الكافيه، الـ Slug، وكود PIN من 4 أرقام.');
+      }
+
+      const btn = document.getElementById('create-btn');
+      btn.innerText = 'جاري الإنشاء...';
+      btn.disabled = true;
+
+      const { error } = await db.from('shops').insert([{
+        name,
+        slug,
+        cashier_pin: pin,
+        stamps_required: stamps,
+        reward_title: reward,
+        logo_url: logo,
+        is_active: true
+      }]);
+
+      btn.innerText = 'إنشاء الكافيه وتوليد الروابط';
+      btn.disabled = false;
+
+      if (error) {
+        alert('حدث خطأ! تأكد إن الـ Slug غير مكرر.');
+        console.error(error);
+      } else {
+        alert(`تم إضافة "${name}" بنجاح! 🎉`);
+        document.getElementById('new-name').value = '';
+        document.getElementById('new-slug').value = '';
+        document.getElementById('new-pin').value = '';
+        document.getElementById('new-logo').value = '';
+        loadAllShops();
+      }
+    }
+
+    async function loadAllShops() {
+      const { data: shops, error } = await db.from('shops').select('*').order('created_at', { ascending: false });
+      if (error) return console.error(error);
+
+      document.getElementById('total-shops').innerText = shops.length;
+      const tbody = document.getElementById('shops-table');
+      tbody.innerHTML = '';
+
+      const baseUrl = window.location.origin;
+
+      shops.forEach(shop => {
+        const active = shop.is_active !== false;
+        const customerLink = `${baseUrl}/?shop=${shop.slug}`;
+        const dashLink = `${baseUrl}/dashboard.html`;
+        
+        // رسالة ترحيب جاهزة تبعتها لصاحب الكافيه على واتساب
+        const onboardMsg = encodeURIComponent(
+          `أهلاً بك! تم تفعيل نظام الولاء الرقمي الخاص بـ *${shop.name}* بنجاح 🎉\n\n` +
+          `🔗 *رابط كارت الزبائن (للطباعة كـ QR):*\n${customerLink}\n\n` +
+          `📊 *رابط لوحة التحكم ومتابعة العملاء:*\n${dashLink}\n` +
+          `• معرّف الكافيه: \`${shop.slug}\`\n` +
+          `• الكود السري للكاشير والإدارة: \`${shop.cashier_pin}\``
+        );
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-slate-800/30">
+            <td class="py-3.5 font-bold">${shop.name}</td>
+            <td class="py-3.5 text-slate-300 font-mono text-xs" dir="ltr">${shop.slug}</td>
+            <td class="py-3.5 font-mono text-amber-300">${shop.cashier_pin}</td>
+            <td class="py-3.5">
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-400'}">
+                ${active ? 'نشط ●' : 'موقوف ✕'}
+              </span>
+            </td>
+            <td class="py-3.5 space-x-1 space-x-reverse">
+              <a href="${customerLink}" target="_blank" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-xs inline-block">الكارت ↗</a>
+              <a href="https://wa.me/?text=${onboardMsg}" target="_blank" class="bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 px-2.5 py-1.5 rounded-lg text-xs inline-block">إرسال البيانات 💬</a>
+            </td>
+            <td class="py-3.5">
+              <button onclick="toggleStatus('${shop.id}', ${active})" 
+                      class="text-xs px-3 py-1.5 rounded-lg font-semibold transition ${active ? 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25' : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'}">
+                ${active ? 'إيقاف الاشتراك' : 'تفعيل الاشتراك'}
+              </button>
+            </td>
+          </tr>
+        `;
+      });
+    }
+
+    async function toggleStatus(shopId, currentStatus) {
+      const { error } = await db.from('shops').update({ is_active: !currentStatus }).eq('id', shopId);
+      if (!error) loadAllShops();
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem('is_super_admin');
+      location.reload();
+    }
+  </script>
+</body>
+</html>
