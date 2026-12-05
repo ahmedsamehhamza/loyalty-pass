@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>كارت الولاء الرقمي</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    body { font-family: 'Cairo', sans-serif; background-color: #0F172A; color: #F8FAFC; }
+    .glass-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+  <!-- شاشة التحميل -->
+  <div id="loader" class="text-center space-y-3">
+    <div class="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
+    <p class="text-sm text-slate-400">جاري تحميل كارت الولاء...</p>
+  </div>
+
+  <!-- كارت الولاء -->
+  <div id="main-card" class="hidden w-full max-w-sm glass-card rounded-3xl p-6 relative overflow-hidden">
+    
+    <!-- هيدر الكارت -->
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-4 mb-5">
+      <div class="flex items-center gap-3">
+        <div id="shop-logo-box" class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-2xl overflow-hidden">
+          ☕
+        </div>
+        <div>
+          <h1 id="shop-name" class="font-bold text-lg text-white">جاري التحميل...</h1>
+          <p class="text-xs text-slate-400">عضوية الولاء الذهبية</p>
+        </div>
+      </div>
+      <span class="text-xs bg-emerald-500/20 text-emerald-300 px-3 py-1 rounded-full font-semibold">نشط</span>
+    </div>
+
+    <!-- شاشة تسجيل الدخول برقم الموبايل -->
+    <div id="login-box" class="space-y-4">
+      <p class="text-sm text-slate-300">سجل برقم موبايلك واجمع نقط على كل طلب:</p>
+      <input type="text" id="name-input" placeholder="الاسم (اختياري)" 
+             class="w-full bg-slate-800/80 border border-slate-600 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-400">
+      <input type="tel" id="phone-input" placeholder="010XXXXXXXX" 
+             class="w-full bg-slate-800/80 border border-slate-600 rounded-xl px-4 py-3 text-center text-lg tracking-wider focus:outline-none focus:border-amber-400">
+      <button id="login-btn" onclick="loginUser()" 
+              class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
+        عرض كارت النقط
+      </button>
+    </div>
+
+    <!-- شاشة الكارت والنقط -->
+    <div id="pass-box" class="hidden space-y-5">
+      <div class="flex justify-between items-center bg-slate-800/40 px-3.5 py-2 rounded-xl border border-slate-700/40">
+        <span class="text-xs text-slate-400">رقم العضوية: <strong id="display-phone" class="text-slate-200"></strong></span>
+        <button onclick="logoutUser()" class="text-[11px] text-rose-400 hover:underline">تغيير الرقم</button>
+      </div>
+
+      <div>
+        <div class="flex justify-between text-xs text-slate-400 mb-2">
+          <span>تقدمك نحو الهدية</span>
+          <span id="stamps-counter" class="text-amber-400 font-bold">0 / 5</span>
+        </div>
+        <div id="stamps-grid" class="grid grid-cols-5 gap-2.5"></div>
+      </div>
+
+      <!-- تفاصيل المكافأة -->
+      <div class="bg-slate-800/50 rounded-2xl p-3.5 text-center border border-slate-700/50">
+        <p class="text-xs text-slate-400">مكافأتك القادمة</p>
+        <p id="reward-title" class="text-sm font-bold text-amber-300 mt-0.5">🎁 مشروب مجاني من اختيارك</p>
+      </div>
+
+      <!-- أزرار التحكم -->
+      <div class="space-y-2.5">
+        <button id="action-btn" onclick="openPinModal()" 
+                class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3.5 rounded-xl transition shadow-lg">
+          + إضافة نقطة (بواسطة الكاشير)
+        </button>
+        
+        <button id="install-btn" class="hidden w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold py-2.5 rounded-xl border border-slate-600 transition">
+          📲 حفظ الكارت على شاشة الموبايل
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- نافذة إدخال PIN الكاشير -->
+  <div id="pin-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-xs text-center space-y-4">
+      <h3 class="font-bold text-lg">تأكيد الكاشير</h3>
+      <p class="text-xs text-slate-400">اطلب من الكاشير إدخال الكود السري لتأكيد العملية</p>
+      <input type="password" id="pin-input" maxlength="4" placeholder="••••" 
+             class="w-full bg-slate-800 border border-slate-600 rounded-xl py-3 text-center text-2xl tracking-[0.5em]">
+      <div class="flex gap-2">
+        <button onclick="closePinModal()" class="flex-1 bg-slate-800 py-2.5 rounded-xl text-sm">إلغاء</button>
+        <button id="confirm-pin-btn" onclick="verifyPin()" class="flex-1 bg-emerald-500 text-slate-950 font-bold py-2.5 rounded-xl text-sm">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // إعداد الاتصال بـ Supabase
+    const SUPABASE_URL = 'https://juapcxnidcjuzfckwoia.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_3Qy074zyoUtgELxoA6qVNw_ssZGXJrf';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    let currentShop = null;
+    let currentCustomer = null;
+    let currentMembership = null;
+
+    // قراءة اسم الكافيه من الرابط (?shop=dose-cafe) أو استخدام dose-cafe افتراضياً
+    const urlParams = new URLSearchParams(window.location.search);
+    const shopSlug = urlParams.get('shop') || 'dose-cafe';
+
+    window.onload = async () => {
+      await loadShop();
+      const savedPhone = localStorage.getItem(`loyalty_phone_${shopSlug}`);
+      if (savedPhone && currentShop) {
+        await fetchOrCreateMembership(savedPhone, '');
+      }
+    };
+
+    async function loadShop() {
+      const { data, error } = await db.from('shops').select('*').eq('slug', shopSlug).single();
+      document.getElementById('loader').classList.add('hidden');
+      
+      if (error || !data) {
+        alert('عذراً، هذا الكافيه غير مسجل في النظام!');
+        return;
+      }
+
+      currentShop = data;
+      document.getElementById('main-card').classList.remove('hidden');
+      document.getElementById('shop-name').innerText = currentShop.name;
+      document.getElementById('reward-title').innerText = `🎁 ${currentShop.reward_title}`;
+      document.title = `${currentShop.name} - كارت الولاء`;
+
+      if (currentShop.logo_url) {
+        document.getElementById('shop-logo-box').innerHTML = `<img src="${currentShop.logo_url}" class="w-full h-full object-cover">`;
+      }
+    }
+
+    async function loginUser() {
+      const phone = document.getElementById('phone-input').value.trim();
+      const name = document.getElementById('name-input').value.trim();
+      if (phone.length < 10) return alert('من فضلك أدخل رقم موبايل صحيح');
+
+      const btn = document.getElementById('login-btn');
+      btn.innerText = 'جاري الدخول...';
+      btn.disabled = true;
+
+      await fetchOrCreateMembership(phone, name);
+      btn.innerText = 'عرض كارت النقط';
+      btn.disabled = false;
+    }
+
+    async function fetchOrCreateMembership(phone, fullName) {
+      // 1. البحث عن الزبون أو إنشاؤه
+      let { data: customer } = await db.from('customers').select('*').eq('phone', phone).single();
+      
+      if (!customer) {
+        const { data: newCust, error: custErr } = await db
+          .from('customers')
+          .insert([{ phone, full_name: fullName || null }])
+          .select()
+          .single();
+        if (custErr) return alert('حدث خطأ أثناء تسجيل الرقم');
+        customer = newCust;
+      }
+      currentCustomer = customer;
+
+      // 2. البحث عن عضويته في الكافيه ده أو إنشاؤها
+      let { data: membership } = await db
+        .from('memberships')
+        .select('*')
+        .eq('shop_id', currentShop.id)
+        .eq('customer_id', customer.id)
+        .single();
+
+      if (!membership) {
+        const { data: newMem, error: memErr } = await db
+          .from('memberships')
+          .insert([{ shop_id: currentShop.id, customer_id: customer.id, current_stamps: 0 }])
+          .select()
+          .single();
+        if (memErr) return alert('حدث خطأ في إنشاء العضوية');
+        membership = newMem;
+      }
+      currentMembership = membership;
+
+      localStorage.setItem(`loyalty_phone_${shopSlug}`, phone);
+      document.getElementById('display-phone').innerText = phone;
+      document.getElementById('login-box').classList.add('hidden');
+      document.getElementById('pass-box').classList.remove('hidden');
+      renderStamps();
+    }
+
+    function renderStamps() {
+      const grid = document.getElementById('stamps-grid');
+      grid.innerHTML = '';
+      const max = currentShop.stamps_required;
+      const current = currentMembership.current_stamps;
+
+      for (let i = 1; i <= max; i++) {
+        const active = i <= current;
+        grid.innerHTML += `
+          <div class="aspect-square rounded-2xl flex items-center justify-center text-lg font-bold transition-all ${
+            active ? 'bg-amber-500 text-slate-950 shadow-md scale-105' 
+                   : 'bg-slate-800/80 text-slate-600 border border-slate-700'
+          }">
+            ${active ? '✓' : i}
+          </div>`;
+      }
+      document.getElementById('stamps-counter').innerText = `${current} / ${max}`;
+      
+      const btn = document.getElementById('action-btn');
+      if (current >= max) {
+        btn.innerText = '🎉 استبدل هديتك المجانية الآن!';
+        btn.className = 'w-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold py-3.5 rounded-xl transition shadow-lg';
+      } else {
+        btn.innerText = '+ إضافة نقطة (بواسطة الكاشير)';
+        btn.className = 'w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3.5 rounded-xl transition shadow-lg';
+      }
+    }
+
+    function openPinModal() { document.getElementById('pin-modal').classList.remove('hidden'); }
+    function closePinModal() { 
+      document.getElementById('pin-modal').classList.add('hidden'); 
+      document.getElementById('pin-input').value = '';
+    }
+
+    async function verifyPin() {
+      const pin = document.getElementById('pin-input').value;
+      if (pin !== currentShop.cashier_pin) return alert('الكود السري غير صحيح!');
+
+      const confirmBtn = document.getElementById('confirm-pin-btn');
+      confirmBtn.innerText = 'جاري الحفظ...';
+      confirmBtn.disabled = true;
+
+      const isRedeem = currentMembership.current_stamps >= currentShop.stamps_required;
+      const newStamps = isRedeem ? 0 : currentMembership.current_stamps + 1;
+      const newVisits = isRedeem ? currentMembership.total_visits : currentMembership.total_visits + 1;
+      const newRedeemed = isRedeem ? currentMembership.rewards_redeemed + 1 : currentMembership.rewards_redeemed;
+
+      // تحديث العضوية في Supabase
+      const { data: updatedMem, error } = await db
+        .from('memberships')
+        .update({
+          current_stamps: newStamps,
+          total_visits: newVisits,
+          rewards_redeemed: newRedeemed,
+          last_visit_at: new Date().toISOString()
+        })
+        .eq('id', currentMembership.id)
+        .select()
+        .single();
+
+      if (!error && updatedMem) {
+        // تسجيل الحركة في سجل العمليات
+        await db.from('transactions').insert([{
+          membership_id: currentMembership.id,
+          action_type: isRedeem ? 'REDEEM' : 'EARN',
+          stamps_changed: isRedeem ? -currentShop.stamps_required : 1
+        }]);
+
+        currentMembership = updatedMem;
+        closePinModal();
+        renderStamps();
+        if (isRedeem) alert('تم استبدال الهدية بنجاح! بدأنا دورة جديدة 🎁');
+      } else {
+        alert('حدث خطأ أثناء الاتصال بقاعدة البيانات');
+      }
+
+      confirmBtn.innerText = 'تأكيد';
+      confirmBtn.disabled = false;
+    }
+
+    function logoutUser() {
+      localStorage.removeItem(`loyalty_phone_${shopSlug}`);
+      location.reload();
+    }
+
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const installBtn = document.getElementById('install-btn');
+      installBtn.classList.remove('hidden');
+      installBtn.addEventListener('click', () => deferredPrompt.prompt());
+    });
+  </script>
+</body>
+</html>
