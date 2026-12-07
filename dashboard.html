@@ -3,180 +3,245 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>لوحة تحكم الكافيه - Loyalty Dashboard</title>
+  <title>لوحة تحكم الإدارة - Cafe POS Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
     body { font-family: 'Cairo', sans-serif; background-color: #090D16; color: #F8FAFC; }
     .panel {
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.08);
       backdrop-filter: blur(12px);
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1);
+      cursor: pointer;
     }
   </style>
 </head>
 <body class="min-h-screen p-4 md:p-8">
 
-  <!-- شاشة تسجيل دخول صاحب الكافيه -->
-  <div id="auth-screen" class="max-w-md mx-auto mt-16 panel rounded-3xl p-8 space-y-5 shadow-2xl">
-    <div class="text-center space-y-1">
-      <div class="w-14 h-14 bg-amber-500/15 border border-amber-400/30 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">📊</div>
-      <h1 class="text-xl font-bold">لوحة تحكم الإدارة</h1>
-      <p class="text-xs text-slate-400">أدخل معرف الكافيه والكود السري للمتابعة</p>
+  <!-- شاشة قفل الإدارة -->
+  <div id="auth-screen" class="max-w-sm mx-auto mt-20 panel rounded-3xl p-8 space-y-5 shadow-2xl text-center">
+    <div class="w-14 h-14 bg-amber-500/15 border border-amber-400/30 rounded-2xl flex items-center justify-center text-2xl mx-auto">📊</div>
+    <div>
+      <h1 id="lock-title" class="text-xl font-bold">لوحة تحكم الإدارة</h1>
+      <p class="text-xs text-slate-400 mt-1">أدخل كود الإدارة (Admin PIN) للمتابعة</p>
     </div>
 
-    <!-- رسالة تنبيه انتهاء الاشتراك -->
-    <div id="expired-alert" class="hidden bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-xs leading-relaxed text-center">
+    <div id="expired-alert" class="hidden bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-xs leading-relaxed">
       ⚠️ <strong>عفواً، اشتراكك قد انتهى!</strong><br>
       يرجى التواصل مع الـ <strong>Admin</strong> لتجديد الاشتراك وإعادة تفعيل الـ Dashboard.
     </div>
 
-    <!-- رسالة خطأ عامة -->
-    <div id="error-alert" class="hidden bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-2xl p-3 text-xs text-center"></div>
-
-    <form id="login-form" onsubmit="event.preventDefault(); loginOwner();" class="space-y-3">
-      <div>
-        <label class="text-xs text-slate-400 block mb-1">معرّف الكافيه (Slug)</label>
-        <input type="text" id="login-slug" placeholder="أدخل معرّف الكافيه الخاص بك" required
-               class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-amber-400" dir="ltr">
+    <form onsubmit="event.preventDefault(); unlockDashboard();" class="space-y-3">
+      <div class="relative">
+        <input type="password" id="admin-pin-input" maxlength="6" placeholder="••••" required
+               class="w-full bg-slate-900 border border-slate-700 rounded-xl px-11 py-3 text-center text-xl tracking-[0.4em] focus:outline-none focus:border-amber-400">
+        <button type="button" onclick="toggleEye('admin-pin-input', 'eye-auth')" class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 hover:text-amber-400">
+          <span id="eye-auth">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+            </svg>
+          </span>
+        </button>
       </div>
-      <div>
-        <label class="text-xs text-slate-400 block mb-1">الكود السري (PIN)</label>
-        <div class="relative">
-          <input type="password" id="login-pin" placeholder="••••" required
-                 class="w-full bg-slate-900 border border-slate-700 rounded-xl px-11 py-3 text-center text-lg tracking-widest focus:outline-none focus:border-amber-400">
-          <button type="button" onclick="togglePasswordVisibility('login-pin', 'eye-login')" 
-                  class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 hover:text-amber-400 transition" title="إظهار / إخفاء الكود">
-            <span id="eye-login">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-              </svg>
-            </span>
-          </button>
-        </div>
-      </div>
-      <button type="submit" id="login-btn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
+      <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl transition">
         دخول للوحة التحكم
       </button>
     </form>
   </div>
 
-  <!-- محتوى الداشبورد الرئيسي -->
-  <div id="dashboard-screen" class="hidden max-w-6xl mx-auto space-y-6">
-    
+  <!-- محتوى الداشبورد -->
+  <div id="dash-main" class="hidden max-w-6xl mx-auto space-y-6">
+
     <!-- الهيدر -->
     <div class="panel rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-2xl">☕</div>
         <div>
-          <h1 id="dash-shop-name" class="font-bold text-lg">اسم الكافيه</h1>
-          <p class="text-xs text-slate-400">إدارة برنامج الولاء والعملاء</p>
+          <h1 id="shop-title" class="font-bold text-lg">اسم الكافيه</h1>
+          <p class="text-xs text-slate-400">إدارة المبيعات والمنيو والولاء</p>
         </div>
       </div>
-      <div class="flex items-center gap-2">
-        <a id="preview-link" href="#" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-xs px-4 py-2.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-4 h-4 text-amber-400">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-          </svg>
-          <span>معاينة كارت الزبون</span>
-        </a>
-        <button onclick="logoutOwner()" class="bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 text-xs px-4 py-2.5 rounded-xl transition">
-          خروج
-        </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="pos.html" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl transition">🧾 شاشة الكاشير</a>
+        <a href="index.html" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-xs px-4 py-2.5 rounded-xl border border-slate-700 transition">📱 صفحة الزبون</a>
+        <button onclick="location.reload()" class="bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 text-xs px-4 py-2.5 rounded-xl transition">خروج</button>
       </div>
     </div>
 
-    <!-- كروت الإحصائيات -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <!-- كروت ملخص المبيعات العام -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="panel rounded-2xl p-5">
-        <p class="text-xs text-slate-400">إجمالي العملاء المسجلين</p>
-        <p id="stat-customers" class="text-3xl font-extrabold text-white mt-1">0</p>
+        <p class="text-xs text-slate-400">مبيعات اليوم</p>
+        <p id="stat-today-sales" class="text-2xl font-extrabold text-emerald-400 mt-1">0 ج.م</p>
       </div>
       <div class="panel rounded-2xl p-5">
-        <p class="text-xs text-slate-400">إجمالي الزيارات / النقط الممنوحة</p>
-        <p id="stat-visits" class="text-3xl font-extrabold text-amber-400 mt-1">0</p>
+        <p class="text-xs text-slate-400">أوردرات اليوم</p>
+        <p id="stat-today-orders" class="text-2xl font-extrabold text-white mt-1">0</p>
       </div>
       <div class="panel rounded-2xl p-5">
-        <p class="text-xs text-slate-400">الهدايا المستبدلة</p>
-        <p id="stat-rewards" class="text-3xl font-extrabold text-emerald-400 mt-1">0</p>
+        <p class="text-xs text-slate-400">إجمالي مبيعات الكافيه</p>
+        <p id="stat-total-sales" class="text-2xl font-extrabold text-amber-400 mt-1">0 ج.م</p>
+      </div>
+      <div class="panel rounded-2xl p-5">
+        <p class="text-xs text-slate-400">عملاء برنامج الولاء</p>
+        <p id="stat-customers" class="text-2xl font-extrabold text-indigo-400 mt-1">0</p>
       </div>
     </div>
 
-    <!-- قسم الإعدادات + QR Code -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      
-      <!-- إعدادات الكافيه -->
-      <div class="md:col-span-2 panel rounded-3xl p-6 space-y-4">
-        <h2 class="font-bold text-base border-b border-slate-800 pb-3">⚙️ إعدادات برنامج الولاء</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="text-xs text-slate-400 block mb-1">اسم الكافيه</label>
-            <input type="text" id="edit-name" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
-          </div>
-          <div>
-            <label class="text-xs text-slate-400 block mb-1">الكود السري للكاشير (4 أرقام)</label>
-            <div class="relative">
-              <input type="password" id="edit-pin" maxlength="4" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 pl-10 py-2.5 text-sm tracking-widest">
-              <button type="button" onclick="togglePasswordVisibility('edit-pin', 'eye-edit')" 
-                      class="absolute inset-y-0 left-3 flex items-center text-slate-400 hover:text-amber-400 transition" title="إظهار / إخفاء الكود">
-                <span id="eye-edit">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                  </svg>
-                </span>
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="text-xs text-slate-400 block mb-1">عدد النقط المطلوبة للهدية</label>
-            <input type="number" id="edit-stamps" min="2" max="15" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
-          </div>
-          <div>
-            <label class="text-xs text-slate-400 block mb-1">وصف الهدية</label>
-            <input type="text" id="edit-reward" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
-          </div>
-        </div>
-        <button onclick="saveSettings()" id="save-btn" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm px-6 py-2.5 rounded-xl transition">
-          حفظ التعديلات
-        </button>
-      </div>
-
-      <!-- كارت الـ QR Code -->
-      <div class="panel rounded-3xl p-6 flex flex-col items-center justify-center text-center space-y-3">
-        <h2 class="font-bold text-sm">كود الكاشير (QR Code)</h2>
-        <div class="bg-white p-3 rounded-2xl">
-          <img id="qr-image" src="" alt="QR Code" class="w-36 h-36">
-        </div>
-        <p class="text-[11px] text-slate-400">اطبع الكود وحطه على الكاشير ليمسحه الزباين</p>
-        <a id="download-qr" href="#" download="cafe-qr.png" target="_blank" class="w-full bg-slate-800 hover:bg-slate-700 text-xs py-2.5 rounded-xl border border-slate-700 transition">
-          ⬇️ تحميل صورة الـ QR
-        </a>
-      </div>
-
+    <!-- أزرار التنقل بين الأقسام -->
+    <div class="flex gap-2 overflow-x-auto pb-1">
+      <button id="tab-btn-menu" onclick="switchTab('menu')" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">📋 إدارة المنيو والأسعار</button>
+      <button id="tab-btn-orders" onclick="switchTab('orders')" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">🧾 سجل الفواتير والتقارير</button>
+      <button id="tab-btn-customers" onclick="switchTab('customers')" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">👥 عملاء الولاء</button>
+      <button id="tab-btn-settings" onclick="switchTab('settings')" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">⚙️ إعدادات الكافيه</button>
     </div>
 
-    <!-- جدول قاعدة بيانات العملاء -->
-    <div class="panel rounded-3xl p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <h2 class="font-bold text-base">👥 قائمة العملاء المسجلين</h2>
-        <button onclick="loadCustomers()" class="text-xs text-amber-400 hover:underline">🔄 تحديث القائمة</button>
+    <!-- ==================== 1. قسم إدارة المنيو والأسعار ==================== -->
+    <div id="tab-menu" class="panel rounded-3xl p-6 space-y-5">
+      <h2 class="font-bold text-base border-b border-slate-800 pb-3">➕ إضافة صنف جديد للمنيو</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">اسم الصنف</label>
+          <input type="text" id="prod-name" placeholder="مثال: موكا مثلج" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">القسم</label>
+          <select id="prod-cat-select" onchange="handleCategorySelectChange()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400">
+            <!-- يتم تعبئتها بالأقسام الموجودة + خيار إضافة قسم جديد -->
+          </select>
+          <input type="text" id="prod-new-cat-input" placeholder="اكتب اسم القسم الجديد..." 
+                 class="hidden mt-2 w-full bg-slate-900 border border-amber-400/60 rounded-xl px-3.5 py-2 text-xs focus:outline-none">
+        </div>
+
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">السعر (ج.م)</label>
+          <input type="number" id="prod-price" placeholder="0.00" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+
+        <div class="sm:pt-5">
+          <button onclick="addProduct()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl py-2.5 transition">
+            إضافة للمنيو
+          </button>
+        </div>
       </div>
-      
+
+      <div class="overflow-x-auto pt-2">
+        <table class="w-full text-right text-sm">
+          <thead>
+            <tr class="text-slate-400 text-xs border-b border-slate-800">
+              <th class="pb-3">الصنف</th>
+              <th class="pb-3">القسم</th>
+              <th class="pb-3">السعر</th>
+              <th class="pb-3">الحالة</th>
+              <th class="pb-3">حذف</th>
+            </tr>
+          </thead>
+          <tbody id="menu-table" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ==================== 2. قسم سجل الفواتير والتقارير المفلترة ==================== -->
+    <div id="tab-orders" class="hidden panel rounded-3xl p-6 space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-3">
+        <h2 class="font-bold text-base">🧾 سجل الفواتير وتقارير المبيعات</h2>
+        <button onclick="loadOrders()" class="text-xs text-amber-400 hover:underline">🔄 تحديث البيانات</button>
+      </div>
+
+      <!-- شريط الفلاتر (التاريخ + وسيلة الدفع) -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          
+          <!-- فلتر الفترة الزمنية -->
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">📅 الفترة الزمنية</label>
+            <select id="filter-period" onchange="handlePeriodFilterChange()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-400">
+              <option value="ALL">كل الأوقات</option>
+              <option value="TODAY">اليوم فقط</option>
+              <option value="MONTH">هذا الشهر</option>
+              <option value="YEAR">هذه السنة</option>
+              <option value="CUSTOM">من يوم معين ليوم معين...</option>
+            </select>
+          </div>
+
+          <!-- فلتر وسيلة الدفع -->
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">💳 وسيلة الدفع</label>
+            <select id="filter-payment" onchange="applyOrdersFilter()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-amber-400">
+              <option value="ALL">كل وسائل الدفع</option>
+              <option value="CASH">💵 كاش (Cash)</option>
+              <option value="VISA">💳 فيزا (Visa)</option>
+              <option value="INSTAPAY">📱 InstaPay</option>
+            </select>
+          </div>
+
+          <!-- من تاريخ (يظهر عند اختيار فترة مخصصة) -->
+          <div id="custom-from-wrap" class="hidden">
+            <label class="text-[11px] text-slate-400 block mb-1">من تاريخ</label>
+            <input type="date" id="filter-date-from" onchange="applyOrdersFilter()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200">
+          </div>
+
+          <!-- إلى تاريخ (يظهر عند اختيار فترة مخصصة) -->
+          <div id="custom-to-wrap" class="hidden">
+            <label class="text-[11px] text-slate-400 block mb-1">إلى تاريخ</label>
+            <input type="date" id="filter-date-to" onchange="applyOrdersFilter()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200">
+          </div>
+
+        </div>
+
+        <!-- شريط النتيجة الإجمالية للفلتر المحدد -->
+        <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-slate-300">نتيجة الفلتر المحدد:</span>
+            <strong id="filtered-orders-count" class="text-white bg-slate-800 px-2.5 py-0.5 rounded-lg">0 فاتورة</strong>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-300">إجمالي مبيعات الفترة والوسيلة:</span>
+            <span id="filtered-orders-total" class="text-lg font-extrabold text-amber-400">0.00 ج.م</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- جدول الفواتير المفلترة -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-sm">
+          <thead>
+            <tr class="text-slate-400 text-xs border-b border-slate-800">
+              <th class="pb-3">رقم الفاتورة</th>
+              <th class="pb-3">العميل</th>
+              <th class="pb-3">الإجمالي</th>
+              <th class="pb-3">وسيلة الدفع</th>
+              <th class="pb-3">التاريخ والوقت</th>
+            </tr>
+          </thead>
+          <tbody id="orders-table" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ==================== 3. قسم عملاء الولاء ==================== -->
+    <div id="tab-customers" class="hidden panel rounded-3xl p-6 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h2 class="font-bold text-base">👥 عملاء برنامج الولاء</h2>
+        <button onclick="loadCustomers()" class="text-xs text-amber-400 hover:underline">🔄 تحديث</button>
+      </div>
       <div class="overflow-x-auto">
         <table class="w-full text-right text-sm">
           <thead>
             <tr class="text-slate-400 text-xs border-b border-slate-800">
               <th class="pb-3">الاسم</th>
-              <th class="pb-3">رقم الموبايل</th>
-              <th class="pb-3">النقط الحالية</th>
-              <th class="pb-3">إجمالي الزيارات</th>
-              <th class="pb-3">الهدايا</th>
+              <th class="pb-3">الموبايل</th>
+              <th class="pb-3">النقط</th>
+              <th class="pb-3">الزيارات</th>
+              <th class="pb-3">إجمالي الإنفاق</th>
               <th class="pb-3">آخر زيارة</th>
-              <th class="pb-3">تواصل سريع</th>
+              <th class="pb-3">تواصل</th>
               <th class="pb-3">حذف</th>
             </tr>
           </thead>
@@ -185,248 +250,341 @@
       </div>
     </div>
 
+    <!-- ==================== 4. قسم إعدادات الكافيه ==================== -->
+    <div id="tab-settings" class="hidden panel rounded-3xl p-6 space-y-4">
+      <h2 class="font-bold text-base border-b border-slate-800 pb-3">⚙️ إعدادات الكافيه والأكواد السرية</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">اسم الكافيه</label>
+          <input type="text" id="set-name" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">العنوان (يظهر في الفاتورة)</label>
+          <input type="text" id="set-address" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">كود الكاشير (POS PIN)</label>
+          <input type="text" id="set-cashier-pin" maxlength="6" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">كود الإدارة (Admin PIN)</label>
+          <input type="text" id="set-admin-pin" maxlength="6" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">النقط المطلوبة للهدية</label>
+          <input type="number" id="set-stamps" min="2" max="15" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">وصف الهدية</label>
+          <input type="text" id="set-reward" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm">
+        </div>
+      </div>
+      <button onclick="saveShopSettings()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm px-6 py-2.5 rounded-xl transition">حفظ الإعدادات</button>
+    </div>
+
   </div>
 
   <script>
-    const SUPABASE_URL = 'https://juapcxnidcjuzfckwoia.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_3Qy074zyoUtgELxoA6qVNw_ssZGXJrf';
-    
-    let db = null;
-    if (window.supabase && window.supabase.createClient) {
-      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    }
+    const SUPABASE_URL = 'https://kdbxqfjxbjyawjjsilbl.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_ZmQUJ8mgMbRiR1EeHsX8rg_Zh2hWa5X';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    let shopData = null;
+    // معرف الكافيه المستقل
+    const SHOP_SLUG = 'brew-house';
+    let shop = null;
+    let allOrders = [];
 
-    const eyeOpenSVG = `
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-      </svg>`;
+    const eyeOpenSVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>`;
+    const eyeClosedSVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>`;
 
-    const eyeClosedSVG = `
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
-      </svg>`;
-
-    function togglePasswordVisibility(inputId, iconId) {
-      const input = document.getElementById(inputId);
+    function toggleEye(inpId, iconId) {
+      const inp = document.getElementById(inpId);
       const icon = document.getElementById(iconId);
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.innerHTML = eyeClosedSVG;
-      } else {
-        input.type = 'password';
-        icon.innerHTML = eyeOpenSVG;
-      }
+      if (inp.type === 'password') { inp.type = 'text'; icon.innerHTML = eyeClosedSVG; }
+      else { inp.type = 'password'; icon.innerHTML = eyeOpenSVG; }
     }
 
-    ['login-slug', 'login-pin'].forEach(id => {
-      document.getElementById(id).addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          loginOwner();
-        }
-      });
-    });
+    window.onload = async () => {
+      const { data } = await db.from('shops').select('*').eq('slug', SHOP_SLUG).single();
+      if (data) {
+        shop = data;
+        document.getElementById('lock-title').innerText = `إدارة ${shop.name}`;
+      }
+    };
 
-    function showError(msg) {
-      const errBox = document.getElementById('error-alert');
-      errBox.innerText = msg;
-      errBox.classList.remove('hidden');
-    }
-
-    async function loginOwner() {
-      const slug = document.getElementById('login-slug').value.trim().toLowerCase();
-      const pin = document.getElementById('login-pin').value.trim();
-      const alertBox = document.getElementById('expired-alert');
-      const errBox = document.getElementById('error-alert');
-      const btn = document.getElementById('login-btn');
-
-      alertBox.classList.add('hidden');
-      errBox.classList.add('hidden');
-
-      if (!db) {
-        return showError('مكتبة الاتصال بقاعدة البيانات لم تكتمل، تأكد من الإنترنت واعمل Refresh.');
+    function unlockDashboard() {
+      if (!shop) return alert('جاري الاتصال بالسيرفر...');
+      if (shop.is_active === false) {
+        document.getElementById('expired-alert').classList.remove('hidden');
+        return;
       }
 
-      if (!slug || !pin) {
-        return showError('من فضلك أدخل معرّف الكافيه والكود السري');
-      }
+      const pin = document.getElementById('admin-pin-input').value.trim();
+      if (pin !== String(shop.admin_pin).trim()) return alert('كود الإدارة غير صحيح!');
 
-      btn.innerText = 'جاري التحقق...';
-      btn.disabled = true;
-
-      try {
-        const { data, error } = await db.from('shops').select('*').ilike('slug', slug).maybeSingle();
-
-        if (error) {
-          console.error(error);
-          showError(`خطأ في الاتصال: ${error.message}`);
-          return;
-        }
-
-        if (!data) {
-          showError('معرّف الكافيه غير موجود! تأكد من كتابة الـ Slug صح.');
-          return;
-        }
-
-        if (String(data.cashier_pin).trim() !== pin) {
-          showError('الكود السري (PIN) غير صحيح!');
-          return;
-        }
-
-        if (data.is_active === false) {
-          alertBox.classList.remove('hidden');
-          return;
-        }
-
-        shopData = data;
-        sessionStorage.setItem('owner_shop_slug', data.slug);
-        initDashboard();
-      } catch (e) {
-        console.error(e);
-        showError('حدث خطأ غير متوقع، حاول مرة أخرى.');
-      } finally {
-        btn.innerText = 'دخول للوحة التحكم';
-        btn.disabled = false;
-      }
-    }
-
-    function initDashboard() {
       document.getElementById('auth-screen').classList.add('hidden');
-      document.getElementById('dashboard-screen').classList.remove('hidden');
+      document.getElementById('dash-main').classList.remove('hidden');
+      document.getElementById('shop-title').innerText = shop.name;
 
-      document.getElementById('dash-shop-name').innerText = shopData.name;
-      document.getElementById('edit-name').value = shopData.name;
-      document.getElementById('edit-pin').value = shopData.cashier_pin;
-      document.getElementById('edit-stamps').value = shopData.stamps_required;
-      document.getElementById('edit-reward').value = shopData.reward_title;
+      document.getElementById('set-name').value = shop.name;
+      document.getElementById('set-address').value = shop.address || '';
+      document.getElementById('set-cashier-pin').value = shop.cashier_pin;
+      document.getElementById('set-admin-pin').value = shop.admin_pin;
+      document.getElementById('set-stamps').value = shop.stamps_required;
+      document.getElementById('set-reward').value = shop.reward_title;
 
-      const baseUrl = window.location.origin;
-      const customerUrl = `${baseUrl}/?shop=${shopData.slug}`;
-      document.getElementById('preview-link').href = customerUrl;
-
-      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(customerUrl)}`;
-      document.getElementById('qr-image').src = qrApiUrl;
-      document.getElementById('download-qr').href = qrApiUrl;
-
+      loadMenu();
+      loadOrders();
       loadCustomers();
     }
 
+    function switchTab(tab) {
+      ['menu', 'orders', 'customers', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`tab-btn-${t}`).className = t === tab
+          ? 'px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-500 text-slate-950'
+          : 'px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300';
+      });
+    }
+
+    // ==================== إدارة المنيو وقائمة الأقسام ====================
+    async function loadMenu() {
+      const { data } = await db.from('products').select('*').eq('shop_id', shop.id).order('category');
+      const items = data || [];
+
+      // استخراج الأقسام الفريدة الموجودة وتعبئة القائمة المنسدلة
+      const defaultCats = ['مشروبات ساخنة', 'مشروبات باردة', 'حلويات'];
+      const existingCats = items.map(i => i.category.trim()).filter(Boolean);
+      const uniqueCats = [...new Set([...defaultCats, ...existingCats])];
+
+      const selectEl = document.getElementById('prod-cat-select');
+      selectEl.innerHTML = uniqueCats.map(c => `<option value="${c}">${c}</option>`).join('') +
+        `<option value="__NEW__">➕ إضافة قسم جديد...</option>`;
+      
+      handleCategorySelectChange();
+
+      const tbody = document.getElementById('menu-table');
+      tbody.innerHTML = items.map(p => `
+        <tr class="hover:bg-slate-800/30">
+          <td class="py-3 font-bold">${p.name}</td>
+          <td class="py-3 text-slate-400 text-xs">${p.category}</td>
+          <td class="py-3 text-amber-400 font-bold">${p.price} ج.م</td>
+          <td class="py-3">
+            <button onclick="toggleProductAvail('${p.id}', ${p.is_available})" class="text-xs px-2.5 py-1 rounded-lg ${p.is_available ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+              ${p.is_available ? 'متاح ●' : 'غير متاح'}
+            </button>
+          </td>
+          <td class="py-3">
+            <button onclick="deleteProduct('${p.id}')" class="text-rose-400 hover:underline text-xs">حذف 🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function handleCategorySelectChange() {
+      const selectEl = document.getElementById('prod-cat-select');
+      const newInput = document.getElementById('prod-new-cat-input');
+      if (selectEl.value === '__NEW__') {
+        newInput.classList.remove('hidden');
+        newInput.focus();
+      } else {
+        newInput.classList.add('hidden');
+        newInput.value = '';
+      }
+    }
+
+    async function addProduct() {
+      const name = document.getElementById('prod-name').value.trim();
+      const selectVal = document.getElementById('prod-cat-select').value;
+      const newCatVal = document.getElementById('prod-new-cat-input').value.trim();
+      const category = selectVal === '__NEW__' ? newCatVal : selectVal;
+      const price = parseFloat(document.getElementById('prod-price').value);
+
+      if (!name) return alert('اكتب اسم الصنف');
+      if (!category) return alert('اختر القسم أو اكتب اسم القسم الجديد');
+      if (isNaN(price) || price < 0) return alert('اكتب السعر بشكل صحيح');
+
+      await db.from('products').insert([{ shop_id: shop.id, name, category, price }]);
+      document.getElementById('prod-name').value = '';
+      document.getElementById('prod-price').value = '';
+      document.getElementById('prod-new-cat-input').value = '';
+      await loadMenu();
+      
+      // تحديد القسم المضاف تلقائياً في القائمة لسهولة إضافة أصناف أخرى تحته
+      document.getElementById('prod-cat-select').value = category;
+      handleCategorySelectChange();
+    }
+
+    async function toggleProductAvail(id, current) {
+      await db.from('products').update({ is_available: !current }).eq('id', id);
+      loadMenu();
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('حذف هذا الصنف من المنيو؟')) return;
+      await db.from('products').delete().eq('id', id);
+      loadMenu();
+    }
+
+    // ==================== إدارة الفواتير والفلاتر المزدوجة ====================
+    async function loadOrders() {
+      const { data } = await db
+        .from('orders')
+        .select('*')
+        .eq('shop_id', shop.id)
+        .order('created_at', { ascending: false });
+
+      allOrders = data || [];
+
+      // تحديث الإحصائيات العامة العلوية
+      const now = new Date();
+      const todayStr = now.toDateString();
+      let todaySales = 0, todayOrders = 0, totalSales = 0;
+
+      allOrders.forEach(o => {
+        const amt = Number(o.total_amount);
+        totalSales += amt;
+        if (new Date(o.created_at).toDateString() === todayStr) {
+          todaySales += amt;
+          todayOrders++;
+        }
+      });
+
+      document.getElementById('stat-today-sales').innerText = `${todaySales.toFixed(0)} ج.م`;
+      document.getElementById('stat-today-orders').innerText = todayOrders;
+      document.getElementById('stat-total-sales').innerText = `${totalSales.toFixed(0)} ج.م`;
+
+      applyOrdersFilter();
+    }
+
+    function handlePeriodFilterChange() {
+      const period = document.getElementById('filter-period').value;
+      const isCustom = period === 'CUSTOM';
+      document.getElementById('custom-from-wrap').classList.toggle('hidden', !isCustom);
+      document.getElementById('custom-to-wrap').classList.toggle('hidden', !isCustom);
+      applyOrdersFilter();
+    }
+
+    function applyOrdersFilter() {
+      const period = document.getElementById('filter-period').value;
+      const payment = document.getElementById('filter-payment').value;
+      const dateFromVal = document.getElementById('filter-date-from').value;
+      const dateToVal = document.getElementById('filter-date-to').value;
+
+      const now = new Date();
+
+      const filtered = allOrders.filter(o => {
+        const orderDate = new Date(o.created_at);
+
+        // 1. شرط التاريخ
+        let matchDate = true;
+        if (period === 'TODAY') {
+          matchDate = orderDate.toDateString() === now.toDateString();
+        } else if (period === 'MONTH') {
+          matchDate = orderDate.getMonth() === now.getMonth() && orderDate.getFullYear() === now.getFullYear();
+        } else if (period === 'YEAR') {
+          matchDate = orderDate.getFullYear() === now.getFullYear();
+        } else if (period === 'CUSTOM') {
+          if (dateFromVal) {
+            const fromDate = new Date(dateFromVal + 'T00:00:00');
+            if (orderDate < fromDate) matchDate = false;
+          }
+          if (dateToVal) {
+            const toDate = new Date(dateToVal + 'T23:59:59');
+            if (orderDate > toDate) matchDate = false;
+          }
+        }
+
+        // 2. شرط وسيلة الدفع
+        let matchPayment = true;
+        if (payment !== 'ALL') {
+          matchPayment = (o.payment_method || '').toUpperCase() === payment;
+        }
+
+        return matchDate && matchPayment;
+      });
+
+      // حساب إجمالي المبيعات للفواتير المفلترة
+      const filteredTotal = filtered.reduce((sum, o) => sum + Number(o.total_amount), 0);
+      document.getElementById('filtered-orders-count').innerText = `${filtered.length} فاتورة`;
+      document.getElementById('filtered-orders-total').innerText = `${filteredTotal.toFixed(2)} ج.م`;
+
+      const payBadges = {
+        CASH: '<span class="bg-emerald-500/15 text-emerald-300 px-2.5 py-0.5 rounded-lg text-xs">💵 كاش</span>',
+        VISA: '<span class="bg-indigo-500/15 text-indigo-300 px-2.5 py-0.5 rounded-lg text-xs">💳 فيزا</span>',
+        INSTAPAY: '<span class="bg-purple-500/15 text-purple-300 px-2.5 py-0.5 rounded-lg text-xs">📱 InstaPay</span>'
+      };
+
+      const tbody = document.getElementById('orders-table');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">لا توجد فواتير مطابقة للفلتر المحدد</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(o => `
+        <tr class="hover:bg-slate-800/30">
+          <td class="py-3 font-mono text-amber-300">#${o.order_number}</td>
+          <td class="py-3">${o.customer_name || 'عميل نقدي'} <span class="text-xs text-slate-400" dir="ltr">${o.customer_phone || ''}</span></td>
+          <td class="py-3 font-bold text-emerald-400">${Number(o.total_amount).toFixed(2)} ج.م</td>
+          <td class="py-3">${payBadges[o.payment_method] || o.payment_method}</td>
+          <td class="py-3 text-xs text-slate-400">${new Date(o.created_at).toLocaleString('ar-EG')}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ==================== إدارة العملاء ====================
     function formatLastVisit(dateString) {
       if (!dateString) return '-';
       const visitDate = new Date(dateString);
-      const now = new Date();
-      
-      const formattedDate = visitDate.toLocaleDateString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      });
-
-      const diffTime = Math.abs(now - visitDate);
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      
-      let daysText = '';
-      if (diffDays === 0) daysText = 'النهاردة';
-      else if (diffDays === 1) daysText = 'من يوم';
-      else if (diffDays === 2) daysText = 'من يومين';
-      else if (diffDays <= 10) daysText = `من ${diffDays} أيام`;
-      else daysText = `من ${diffDays} يوم`;
-
-      return `${formattedDate} <span class="text-slate-400 text-[11px]">(${daysText})</span>`;
+      const diffDays = Math.floor(Math.abs(new Date() - visitDate) / (1000 * 60 * 60 * 24));
+      const daysText = diffDays === 0 ? 'النهاردة' : diffDays === 1 ? 'من يوم' : diffDays === 2 ? 'من يومين' : `من ${diffDays} أيام`;
+      return `${visitDate.toLocaleDateString('ar-EG')} <span class="text-slate-400 text-[11px]">(${daysText})</span>`;
     }
 
     async function loadCustomers() {
-      const { data: memberships, error } = await db
-        .from('memberships')
-        .select('*, customers(phone)')
-        .eq('shop_id', shopData.id)
-        .order('last_visit_at', { ascending: false });
+      const { data } = await db.from('customers').select('*').eq('shop_id', shop.id).order('last_visit_at', { ascending: false });
+      const customers = data || [];
+      document.getElementById('stat-customers').innerText = customers.length;
 
-      if (error) return console.error(error);
-
-      let totalVisits = 0;
-      let totalRewards = 0;
-      const tbody = document.getElementById('customers-table');
-      tbody.innerHTML = '';
-
-      memberships.forEach(m => {
-        totalVisits += m.total_visits;
-        totalRewards += m.rewards_redeemed;
-
-        const phone = m.customers?.phone || '-';
-        const name = m.customer_name || 'عميل مميز';
-        const lastVisitHtml = formatLastVisit(m.last_visit_at);
-        const waPhone = phone.startsWith('0') ? `2${phone}` : phone;
-        const waMsg = encodeURIComponent(`أهلاً بيك يا ${name} في ${shopData.name}! ☕ معاك حالياً ${m.current_stamps} نقط من أصل ${shopData.stamps_required}. مستنينك قريب!`);
-
-        tbody.innerHTML += `
+      document.getElementById('customers-table').innerHTML = customers.map(c => {
+        const waPhone = c.phone.startsWith('0') ? `2${c.phone}` : c.phone;
+        const msg = encodeURIComponent(`أهلاً يا ${c.name} في ${shop.name}! ☕ معاك ${c.current_stamps} نقط من ${shop.stamps_required}.`);
+        return `
           <tr class="hover:bg-slate-800/30">
-            <td class="py-3.5 font-semibold">${name}</td>
-            <td class="py-3.5 text-slate-300" dir="ltr">${phone}</td>
-            <td class="py-3.5"><span class="bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-lg text-xs font-bold">${m.current_stamps} / ${shopData.stamps_required}</span></td>
-            <td class="py-3.5 text-slate-300">${m.total_visits}</td>
-            <td class="py-3.5 text-emerald-400 font-bold">${m.rewards_redeemed}</td>
-            <td class="py-3.5 text-slate-200 text-xs">${lastVisitHtml}</td>
-            <td class="py-3.5">
-              <a href="https://wa.me/${waPhone}?text=${waMsg}" target="_blank" class="bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 px-3 py-1.5 rounded-lg text-xs inline-block transition">
-                واتساب 💬
-              </a>
-            </td>
-            <td class="py-3.5">
-              <button onclick="deleteCustomer('${m.id}', '${name}')" class="bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 px-2.5 py-1.5 rounded-lg text-xs transition" title="حذف العميل">
-                🗑️
-              </button>
-            </td>
+            <td class="py-3 font-bold">${c.name}</td>
+            <td class="py-3 text-slate-300" dir="ltr">${c.phone}</td>
+            <td class="py-3"><span class="bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded-lg text-xs font-bold">${c.current_stamps} / ${shop.stamps_required}</span></td>
+            <td class="py-3">${c.total_visits}</td>
+            <td class="py-3 text-emerald-400 text-xs font-bold">${c.total_spent} ج.م</td>
+            <td class="py-3 text-xs">${formatLastVisit(c.last_visit_at)}</td>
+            <td class="py-3"><a href="https://wa.me/${waPhone}?text=${msg}" target="_blank" class="bg-emerald-500/15 text-emerald-300 px-2.5 py-1 rounded-lg text-xs">واتساب 💬</a></td>
+            <td class="py-3"><button onclick="deleteCust('${c.id}')" class="text-rose-400 text-xs">🗑️</button></td>
           </tr>
         `;
-      });
-
-      document.getElementById('stat-customers').innerText = memberships.length;
-      document.getElementById('stat-visits').innerText = totalVisits;
-      document.getElementById('stat-rewards').innerText = totalRewards;
+      }).join('');
     }
 
-    async function deleteCustomer(membershipId, customerName) {
-      const confirmed = confirm(`هل أنت متأكد من حذف العميل "${customerName}" وجميع نقطه من هذا الكافيه؟`);
-      if (!confirmed) return;
-
-      const { error } = await db.from('memberships').delete().eq('id', membershipId);
-      if (error) {
-        alert('حدث خطأ أثناء حذف العميل');
-        console.error(error);
-      } else {
-        loadCustomers();
-      }
+    async function deleteCust(id) {
+      if (!confirm('حذف العميل نهائياً؟')) return;
+      await db.from('customers').delete().eq('id', id);
+      loadCustomers();
     }
 
-    async function saveSettings() {
-      const btn = document.getElementById('save-btn');
-      btn.innerText = 'جاري الحفظ...';
-
+    async function saveShopSettings() {
       const updates = {
-        name: document.getElementById('edit-name').value.trim(),
-        cashier_pin: document.getElementById('edit-pin').value.trim(),
-        stamps_required: parseInt(document.getElementById('edit-stamps').value),
-        reward_title: document.getElementById('edit-reward').value.trim()
+        name: document.getElementById('set-name').value.trim(),
+        address: document.getElementById('set-address').value.trim(),
+        cashier_pin: document.getElementById('set-cashier-pin').value.trim(),
+        admin_pin: document.getElementById('set-admin-pin').value.trim(),
+        stamps_required: parseInt(document.getElementById('set-stamps').value),
+        reward_title: document.getElementById('set-reward').value.trim()
       };
-
-      const { data, error } = await db.from('shops').update(updates).eq('id', shopData.id).select().single();
+      const { data, error } = await db.from('shops').update(updates).eq('id', shop.id).select().single();
       if (!error && data) {
-        shopData = data;
-        document.getElementById('dash-shop-name').innerText = shopData.name;
-        alert('تم حفظ إعدادات الكافيه بنجاح!');
-      } else {
-        alert('حدث خطأ أثناء الحفظ');
+        shop = data;
+        document.getElementById('shop-title').innerText = shop.name;
+        alert('تم حفظ الإعدادات بنجاح!');
       }
-      btn.innerText = 'حفظ التعديلات';
-    }
-
-    function logoutOwner() {
-      sessionStorage.removeItem('owner_shop_slug');
-      location.reload();
     }
   </script>
 </body>
